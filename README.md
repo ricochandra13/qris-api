@@ -23,8 +23,27 @@ Dengan Docker:
 
 ```bash
 docker build -t qris-api .
-docker run -p 3000:3000 qris-api
+docker run -p 3000:3000 -e API_KEYS="nama:sidik" qris-api
 ```
+
+## Kunci API
+
+Setiap pemakai mendapat kunci sendiri. Buat dengan:
+
+```bash
+npm run key -- toko-saya
+```
+
+Perintah itu menampilkan dua hal:
+
+- Kunci untuk pemakainya, diawali `qris_`. Kunci ini hanya tampil sekali.
+- Pasangan `nama:sidik` untuk variabel `API_KEYS` di server. Server hanya menyimpan sidik SHA-256, bukan kuncinya.
+
+Kalau pemakainya lebih dari satu, pisahkan pasangannya dengan koma. Untuk mencabut kunci, hapus pasangannya lalu jalankan ulang server.
+
+Kirim kunci lewat header `Authorization: Bearer <kunci>`. Di `/docs`, tekan **Authorize** lalu tempel kuncinya.
+
+Saat dijalankan lokal tanpa `API_KEYS`, semua endpoint terbuka. Dengan `NODE_ENV=production`, server menolak menyala kalau `API_KEYS` kosong. Image Docker sudah memakai setelan produksi.
 
 ## Endpoint
 
@@ -41,6 +60,7 @@ Merchant di contoh ini karangan, bukan QRIS sungguhan.
 
 ```bash
 curl http://127.0.0.1:3000/v1/qris/dynamic \
+  -H "authorization: Bearer $QRIS_API_KEY" \
   -H 'content-type: application/json' \
   -d '{
     "qris": "00020101021126380015ID.CO.CONTOH.WW021500000000000000051440014ID.CO.QRIS.WWW0215ID00000000000000303UMI5204581253033605802ID5911TOKO CONTOH6006BEKASI6105171116304B7AB",
@@ -75,6 +95,7 @@ curl http://127.0.0.1:3000/v1/qris/dynamic \
 
 ```bash
 curl http://127.0.0.1:3000/v1/qris/image \
+  -H "authorization: Bearer $QRIS_API_KEY" \
   -H 'content-type: application/json' \
   -d '{ "qris": "...", "format": "png", "scale": 8 }' \
   -o qris.png
@@ -98,6 +119,7 @@ Semua kesalahan memakai bentuk yang sama:
 | Status | Kode | Artinya |
 | --- | --- | --- |
 | 400 | `INVALID_REQUEST` | Isian kurang, salah jenis, atau tidak dikenal |
+| 401 | `UNAUTHORIZED` | Kunci API tidak ada atau salah |
 | 404 | `NOT_FOUND` | Alamatnya tidak ada |
 | 413 | `INVALID_REQUEST` | Isi permintaan lebih dari 8 KB |
 | 422 | `MALFORMED_PAYLOAD` | Teks QRIS terpotong atau tidak terbaca |
@@ -110,21 +132,31 @@ Semua kesalahan memakai bentuk yang sama:
 
 | Variabel | Bawaan | Kegunaan |
 | --- | --- | --- |
+| `API_KEYS` | kosong | Daftar `nama:sidik`, dipisah koma. Wajib diisi di produksi |
 | `HOST` | `127.0.0.1` | Alamat yang didengarkan server |
 | `PORT` | `3000` | Port server |
-| `RATE_LIMIT_MAX` | `60` | Batas permintaan per menit untuk tiap alamat IP |
+| `RATE_LIMIT_MAX` | `60` | Batas permintaan per menit untuk tiap kunci, atau tiap alamat IP kalau tanpa kunci |
 | `TRUST_PROXY` | `false` | Isi `true` hanya kalau server ada di belakang reverse proxy, supaya IP pengunjung terbaca benar |
 
-API ini belum punya autentikasi. Tambahkan sendiri kalau mau dibuka untuk umum.
+Hitungan batas permintaan disimpan di memori tiap proses. Kalau server berjalan di beberapa proses sekaligus, masing-masing menghitung sendiri.
+
+## Memasang di Vercel
+
+Repo ini bisa langsung dipasang di Vercel, dan server akan berjalan di Singapura. Isi dua variabel sebelum memasangnya:
+
+- `API_KEYS` dengan pasangan dari `npm run key`
+- `TRUST_PROXY` dengan `true`, supaya batas permintaan memakai IP pengunjung, bukan IP Vercel
 
 ## Struktur
 
 ```
-src/qris.js      membaca dan menyusun data QRIS, tanpa ketergantungan ke HTTP
-src/schemas.js   aturan isian dan bentuk jawaban, sekaligus sumber dokumentasi
-src/app.js       endpoint, batas permintaan, dan penanganan kesalahan
-src/server.js    menjalankan server
-test/            uji untuk data QRIS dan endpoint
+src/qris.js             membaca dan menyusun data QRIS, tanpa ketergantungan ke HTTP
+src/schemas.js          aturan isian dan bentuk jawaban, sekaligus sumber dokumentasi
+src/auth.js             memeriksa kunci API
+src/api.js              endpoint, batas permintaan, dan penanganan kesalahan
+src/server.js           membaca pengaturan lalu menjalankan server
+scripts/create-key.js   membuat kunci API baru
+test/                   uji untuk data QRIS, endpoint, dan server
 ```
 
 Jalankan ujinya dengan `npm test`. Format datanya mengikuti EMV QRCPS Merchant-Presented Mode v1.1, dan contoh checksum dari dokumen itu ikut diuji.

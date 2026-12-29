@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node: [22, 24]
+        node: [22, 24, 26]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -29,9 +29,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker build -t qris-api .
-      - name: Jalankan image dan cek /health
+      - name: Tanpa kunci API, image tidak boleh menyala
+        run: timeout 30 docker run --rm qris-api 2>&1 | grep 'API_KEYS belum diisi'
+      - name: Jalankan image dan cek jawabannya
         run: |
-          docker run -d --name api -p 3000:3000 qris-api
+          key=kunci-uji
+          docker run -d --name api -p 3000:3000 -e "API_KEYS=ci:$(printf %s "$key" | sha256sum | cut -d' ' -f1)" qris-api
           curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:3000/health
+          status() { curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/v1/qris/parse -H 'content-type: application/json' -d '{"qris":"x"}' "$@"; }
+          test "$(status)" = 401
+          test "$(status -H "Authorization: Bearer $key")" = 422
           docker stop api
           test "$(docker inspect -f '{{.State.ExitCode}}' api)" = 0

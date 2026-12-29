@@ -1,13 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildApp } from '../src/app.js';
+import Fastify from 'fastify';
+import { addApi, serverOptions } from '../src/api.js';
+import { fingerprint, parseKeys } from '../src/auth.js';
 import { parseQris } from '../src/qris.js';
 import { STATIC_QRIS } from './sample.js';
 
 async function start(t, options) {
-  const app = await buildApp(options);
+  const app = Fastify(serverOptions);
+  await addApi(app, options);
   t.after(() => app.close());
-  return (url, payload) => app.inject(payload === undefined ? { url } : { method: 'POST', url, payload });
+  return (url, payload, key) => {
+    const headers = key ? { authorization: `Bearer ${key}` } : {};
+    return app.inject(payload === undefined ? { url, headers } : { method: 'POST', url, payload, headers });
+  };
 }
 
 test('GET /health', async (t) => {
@@ -106,4 +112,39 @@ test('the OpenAPI document lists every endpoint', async (t) => {
     '/v1/qris/image',
     '/v1/qris/parse',
   ]);
+});
+
+test('with keys configured, only a valid key gets through', async (t) => {
+  const keys = parseKeys(`toko:${fingerprint('kunci-toko')}, bot:${fingerprint('kunci-bot')}`);
+  const call = await start(t, { keys });
+
+  for (const key of [undefined, 'salah', fingerprint('kunci-toko')]) {
+    for (const url of ['/v1/qris/parse', '/v1/qris/dynamic', '/v1/qris/image']) {
+      const response = await call(url, { qris: STATIC_QRIS, amount: 1000 }, key);
+      assert.equal(response.statusCode, 401, `${url} ${key}`);
+      assert.equal(response.json().error.code, 'UNAUTHORIZED');
+      assert.equal(response.headers['www-authenticate'], 'Bearer');
+    }
+  }
+  assert.equal((await call('/v1/qris/parse', { qris: STATIC_QRIS }, 'kunci-toko')).statusCode, 200);
+  assert.equal((await call('/v1/qris/parse', { qris: STATIC_QRIS }, 'kunci-bot')).statusCode, 200);
+  assert.equal((await call('/health')).statusCode, 200);
+  assert.equal((await call('/docs/json')).statusCode, 200);
+});
+
+test('each key has its own limit, and guessing keys is limited by address', async (t) => {
+  const keys = parseKeys(`toko:${fingerprint('kunci-toko')},bot:${fingerprint('kunci-bot')}`);
+  const call = await start(t, { keys, rateLimitMax: 2 });
+  const status = async (key) => (await call('/v1/qris/parse', { qris: STATIC_QRIS }, key)).statusCode;
+
+  assert.deepEqual([await status('kunci-toko'), await status('kunci-toko'), await status('kunci-toko')], [200, 200, 429]);
+  assert.equal(await status('kunci-bot'), 200);
+  assert.deepEqual([await status('a'), await status('b'), await status('c')], [401, 401, 429]);
+});
+
+test('API_KEYS with a wrong shape is refused without printing it', () => {
+  assert.deepEqual(parseKeys(''), []);
+  for (const text of ['rahasia', 'toko:rahasia', `:${fingerprint('x')}`]) {
+    assert.throws(() => parseKeys(text), (error) => /API_KEYS/.test(error.message) && !error.message.includes('rahasia'));
+  }
 });

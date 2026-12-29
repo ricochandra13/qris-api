@@ -17,7 +17,8 @@ const error = {
   },
 };
 
-const errors = { 400: error, 422: error, 429: error };
+const errors = { 400: error, 401: error, 422: error, 429: error };
+const security = [{ apiKey: [] }];
 
 const details = {
   type: { type: 'string', enum: ['static', 'dynamic'] },
@@ -51,6 +52,7 @@ export const health = {
 export const parse = {
   summary: 'Baca isi QRIS',
   tags: ['QRIS'],
+  security,
   body: {
     type: 'object',
     required: ['qris'],
@@ -63,6 +65,7 @@ export const parse = {
 export const dynamic = {
   summary: 'Ubah QRIS menjadi dinamis dengan nominal yang sudah terisi',
   tags: ['QRIS'],
+  security,
   body: {
     type: 'object',
     required: ['qris', 'amount'],
@@ -91,6 +94,7 @@ export const dynamic = {
 export const image = {
   summary: 'Buat gambar QR dari data QRIS',
   tags: ['QRIS'],
+  security,
   body: {
     type: 'object',
     required: ['qris'],
