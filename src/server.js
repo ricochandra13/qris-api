@@ -31,4 +31,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   });
 }
 
-await app.listen({ host: HOST, port: Number(PORT) });
+// not awaited: Vercel waits for this file to finish loading before the server starts listening
+app.listen({ host: HOST, port: Number(PORT) }, (error) => {
+  if (error) throw error;
+});

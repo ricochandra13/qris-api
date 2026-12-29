@@ -4,6 +4,8 @@
 
 API kecil untuk membaca QRIS, mengubah QRIS statis menjadi dinamis dengan nominal yang sudah terisi, dan membuat gambar QR-nya. Dibuat dengan Node.js dan Fastify.
 
+Sudah terpasang di **https://qris-api-gules.vercel.app**, dan dokumentasinya bisa dibuka di [`/docs`](https://qris-api-gules.vercel.app/docs). Endpoint QRIS di sana memerlukan [kunci API](#kunci-api).
+
 API ini hanya mengolah teks QRIS. Ia tidak memproses pembayaran, tidak menyimpan data, dan tidak mencatat isi QRIS ke log.
 
 ## Menjalankan
