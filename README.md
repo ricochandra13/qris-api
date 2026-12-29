@@ -149,6 +149,8 @@ Repo ini bisa langsung dipasang di Vercel, dan server akan berjalan di Singapura
 - `API_KEYS` dengan pasangan dari `npm run key`
 - `TRUST_PROXY` dengan `true`, supaya batas permintaan memakai IP pengunjung, bukan IP Vercel
 
+Perubahan variabel baru berlaku setelah dipasang ulang, termasuk saat menambah atau mencabut kunci.
+
 ## Struktur
 
 ```
